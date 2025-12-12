@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - NutriScan</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="dashboard">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <h2>🥗 NutriScan</h2>
+                <p id="userGreeting">Welcome, User</p>
+            </div>
+            
+            <nav class="sidebar-nav">
+                <a href="#" class="nav-item active" data-section="scan">
+                    <span>🔍</span> Scan Nutrisi
+                </a>
+                <a href="#" class="nav-item" data-section="tracker">
+                    <span>📊</span> Daily Tracker
+                </a>
+                <a href="#" class="nav-item" data-section="news">
+                    <span>📰</span> Berita Kesehatan
+                </a>
+                <a href="#" class="nav-item" data-section="report">
+                    <span>📈</span> Report Nutrisi
+                </a>
+            </nav>
+            
+            <button id="logoutBtn" class="btn btn-danger">Logout</button>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Scan Nutrisi Section -->
+            <section id="scanSection" class="content-section active">
+                <h2>🔍 Scan Nutrisi Makanan</h2>
+                
+                <div class="scan-form">
+                    <input type="text" id="foodSearch" placeholder="Cari nama makanan (contoh: nasi, ayam, telur)">
+                    <button id="searchBtn" class="btn btn-primary">Cari</button>
+                </div>
+                
+                <div id="scanResults" class="results-grid"></div>
+            </section>
+
+            <!-- Daily Tracker Section -->
+            <section id="trackerSection" class="content-section">
+                <h2>📊 Daily Tracker</h2>
+                
+                <div class="tracker-controls">
+                    <input type="date" id="trackerDate" class="date-input">
+                    <button id="addTrackerBtn" class="btn btn-success">+ Tambah Makanan</button>
+                </div>
+
+                <div id="trackerSummary" class="summary-card"></div>
+                
+                <div id="trackerList" class="tracker-list"></div>
+
+                <!-- Modal Add Tracker -->
+                <div id="addTrackerModal" class="modal">
+                    <div class="modal-content">
+                        <span class="close">&times;</span>
+                        <h3>Tambah Makanan ke Tracker</h3>
+                        <form id="addTrackerForm">
+                            <div class="form-group">
+                                <label>Pilih Makanan</label>
+                                <select id="trackerFoodSelect" required></select>
+                            </div>
+                            <div class="form-group">
+                                <label>Jumlah Porsi</label>
+                                <input type="number" id="trackerQuantity" min="0.1" step="0.1" value="1" required>
+                            </div>
+                            <button type="submit" class="btn btn-primary">Tambah</button>
+                        </form>
+                    </div>
+                </div>
+            </section>
+
+            <!-- News Section -->
+            <section id="newsSection" class="content-section">
+                <h2>📰 Berita Kesehatan</h2>
+                
+                <button id="addNewsBtn" class="btn btn-success">+ Tambah Berita</button>
+                
+                <div id="newsList" class="news-list"></div>
+
+                <!-- Modal Add/Edit News -->
+                <div id="newsModal" class="modal">
+                    <div class="modal-content">
+                        <span class="close">&times;</span>
+                        <h3 id="newsModalTitle">Tambah Berita</h3>
+                        <form id="newsForm">
+                            <input type="hidden" id="newsId">
+                            <div class="form-group">
+                                <label>Judul Berita</label>
+                                <input type="text" id="newsTitle" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Konten</label>
+                                <textarea id="newsContent" rows="6" required></textarea>
+                            </div>
+                            <button type="submit" class="btn btn-primary">Simpan</button>
+                        </form>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Report Section -->
+            <section id="reportSection" class="content-section">
+                <h2>📈 Report Nutrisi</h2>
+                
+                <div class="report-controls">
+                    <select id="reportPeriod" class="select-input">
+                        <option value="daily">Harian</option>
+                        <option value="weekly">Mingguan</option>
+                        <option value="monthly">Bulanan</option>
+                    </select>
+                    <input type="date" id="reportDate" class="date-input">
+                    <button id="generateReportBtn" class="btn btn-primary">Generate Report</button>
+                </div>
+                <div id="reportResults" class="report-results"></div>
+                <div class="content-section1">
+                    <button id="downloadPdfBtn" class="btn btn-primary">Download PDF</button>
+                    <button id="downloadExcelBtn" class="btn btn-success">Download Excel</button>
+                    <button id="downloadCsvBtn" class="btn btn-warning">Download CSV</button>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <canvas id="reportChart"></canvas>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="script.js"></script>
+</body>
+</html>

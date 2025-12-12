@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - NutriScan</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body class="login-page">
+    <div class="login-container">
+        <div class="login-card">
+            <div class="login-header">
+                <h1>🥗 NutriScan</h1>
+                <p>Scan Nutrisi & Tracker Makanan Harian</p>
+            </div>
+            
+            <form id="loginForm" class="login-form">
+                <div class="form-group">
+                    <label for="username">Username</label>
+                    <input type="text" id="username" name="username" required placeholder="Masukkan username" autocomplete="username">
+                </div>
+                
+                <div class="form-group">
+                    <label for="password">Password</label>
+                    <input type="password" id="password" name="password" required placeholder="Masukkan password" autocomplete="current-password">
+                </div>
+                
+                <button type="submit" class="btn btn-primary">Login</button>
+                
+                <div id="loginMessage" class="message"></div>
+            </form>
+            
+            <div class="login-footer">
+                <p style="margin-top: 1rem;">Belum punya akun? <a href="register.html" class="link-primary">Daftar di sini</a></p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const loginForm = document.getElementById('loginForm');
+        const loginMessage = document.getElementById('loginMessage');
+
+        loginForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+
+            try {
+                const response = await fetch('http://localhost:3000/login', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ username, password })
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    // Simpan user data ke localStorage
+                    localStorage.setItem('user', JSON.stringify(data.user));
+                    
+                    loginMessage.className = 'message success';
+                    loginMessage.textContent = 'Login berhasil! Mengalihkan...';
+                    
+                    // Redirect ke menu.html
+                    setTimeout(() => {
+                        window.location.href = 'menu.html';
+                    }, 1000);
+                } else {
+                    loginMessage.className = 'message error';
+                    loginMessage.textContent = data.message;
+                }
+            } catch (error) {
+                loginMessage.className = 'message error';
+                loginMessage.textContent = 'Terjadi kesalahan. Pastikan server berjalan.';
+                console.error('Error:', error);
+            }
+        });
+    </script>
+</body>
+</html>
