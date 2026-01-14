@@ -64,9 +64,13 @@
                     loginMessage.className = 'message success';
                     loginMessage.textContent = 'Login berhasil! Mengalihkan...';
                     
-                    // Redirect ke menu.html
+                    // Redirect berdasarkan role
                     setTimeout(() => {
-                        window.location.href = 'menu.html';
+                        if (data.user.role === 'admin') {
+                            window.location.href = 'admin.html';
+                        } else {
+                            window.location.href = 'menu.html';
+                        }
                     }, 1000);
                 } else {
                     loginMessage.className = 'message error';

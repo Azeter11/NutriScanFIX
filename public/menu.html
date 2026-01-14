@@ -5,6 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dashboard - NutriScan</title>
     <link rel="stylesheet" href="styles.css">
+    <!-- Libraries for Export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
 <body>
     <div class="dashboard">
@@ -84,29 +88,7 @@
             <section id="newsSection" class="content-section">
                 <h2>📰 Berita Kesehatan</h2>
                 
-                <button id="addNewsBtn" class="btn btn-success">+ Tambah Berita</button>
-                
                 <div id="newsList" class="news-list"></div>
-
-                <!-- Modal Add/Edit News -->
-                <div id="newsModal" class="modal">
-                    <div class="modal-content">
-                        <span class="close">&times;</span>
-                        <h3 id="newsModalTitle">Tambah Berita</h3>
-                        <form id="newsForm">
-                            <input type="hidden" id="newsId">
-                            <div class="form-group">
-                                <label>Judul Berita</label>
-                                <input type="text" id="newsTitle" required>
-                            </div>
-                            <div class="form-group">
-                                <label>Konten</label>
-                                <textarea id="newsContent" rows="6" required></textarea>
-                            </div>
-                            <button type="submit" class="btn btn-primary">Simpan</button>
-                        </form>
-                    </div>
-                </div>
             </section>
 
             <!-- Report Section -->
@@ -122,18 +104,25 @@
                     <input type="date" id="reportDate" class="date-input">
                     <button id="generateReportBtn" class="btn btn-primary">Generate Report</button>
                 </div>
+                
                 <div id="reportResults" class="report-results"></div>
-                <div class="content-section1">
-                    <button id="downloadPdfBtn" class="btn btn-primary">Download PDF</button>
-                    <button id="downloadExcelBtn" class="btn btn-success">Download Excel</button>
-                    <button id="downloadCsvBtn" class="btn btn-warning">Download CSV</button>
+                
+                <!-- Export Buttons -->
+                <div id="exportButtons" class="export-buttons" style="display: none;">
+                    <button id="exportPdfBtn" class="btn btn-success">
+                        <span>📄</span> Download PDF
+                    </button>
+                    <button id="exportExcelBtn" class="btn btn-success">
+                        <span>📊</span> Download Excel
+                    </button>
+                    <button id="exportCsvBtn" class="btn btn-success">
+                        <span>📋</span> Download CSV
+                    </button>
                 </div>
             </section>
         </main>
     </div>
 
-    <canvas id="reportChart"></canvas>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="script.js"></script>
 </body>
 </html>

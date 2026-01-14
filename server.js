@@ -19,7 +19,7 @@ const db = mysql.createConnection({
     host: 'localhost',
     user: 'root',
     password: '', // Sesuaikan dengan password MySQL Anda
-    database: 'nutriscan1'
+    database: 'nutriscan11'
 });
 
 db.connect((err) => {
@@ -30,9 +30,31 @@ db.connect((err) => {
     console.log('Connected to MySQL database');
 });
 
+// ===== MIDDLEWARE: Check Admin Role =====
+const isAdmin = (req, res, next) => {
+    const { userId } = req.body;
+    
+    if (!userId) {
+        return res.status(401).json({ success: false, message: 'Unauthorized: User ID required' });
+    }
+
+    const query = 'SELECT role FROM users WHERE id = ?';
+    db.query(query, [userId], (err, results) => {
+        if (err) {
+            return res.status(500).json({ success: false, message: 'Database error' });
+        }
+
+        if (results.length === 0 || results[0].role !== 'admin') {
+            return res.status(403).json({ success: false, message: 'Forbidden: Admin access required' });
+        }
+
+        next();
+    });
+};
+
 // ===== AUTHENTICATION ROUTES =====
 
-// Login Route
+// Login Route (Updated with role)
 app.post('/login', (req, res) => {
     const { username, password } = req.body;
 
@@ -51,8 +73,6 @@ app.post('/login', (req, res) => {
         }
 
         const user = results[0];
-
-        // Perhatikan ini: user.password HARUS sama dengan nama kolom di database
         const isPasswordValid = await bcrypt.compare(password, user.password);
 
         if (!isPasswordValid) {
@@ -62,25 +82,31 @@ app.post('/login', (req, res) => {
         res.json({ 
             success: true, 
             message: 'Login berhasil',
-            user: { id: user.id, username: user.username }
+            user: { 
+                id: user.id, 
+                username: user.username,
+                role: user.role 
+            }
         });
     });
 });
 
-
-// Register Route (Optional - untuk menambah user baru)
+// Register Route (Updated with role)
 app.post('/register', async (req, res) => {
-    const { username, password } = req.body;
+    const { username, password, role } = req.body;
 
     if (!username || !password) {
         return res.status(400).json({ success: false, message: 'Username dan password harus diisi' });
     }
 
+    // Default role is 'user' unless specified
+    const userRole = role === 'admin' ? 'admin' : 'user';
+
     try {
         const hashedPassword = await bcrypt.hash(password, 10);
-        const query = 'INSERT INTO users (username, password) VALUES (?, ?)';
+        const query = 'INSERT INTO users (username, password, role) VALUES (?, ?, ?)';
         
-        db.query(query, [username, hashedPassword], (err, result) => {
+        db.query(query, [username, hashedPassword, userRole], (err, result) => {
             if (err) {
                 if (err.code === 'ER_DUP_ENTRY') {
                     return res.status(400).json({ success: false, message: 'Username sudah digunakan' });
@@ -130,6 +156,139 @@ app.get('/foods', (req, res) => {
     });
 });
 
+// ===== ADMIN ROUTES: MANAGE FOODS =====
+
+// Create Food (Admin Only)
+app.post('/admin/foods', (req, res) => {
+    const { userId, name, calories, protein, fat, carbs, serving_size, image_url } = req.body;
+
+    // Check admin role
+    const roleQuery = 'SELECT role FROM users WHERE id = ?';
+    db.query(roleQuery, [userId], (err, results) => {
+        if (err) {
+            return res.status(500).json({ success: false, message: 'Database error' });
+        }
+
+        if (results.length === 0 || results[0].role !== 'admin') {
+            return res.status(403).json({ success: false, message: 'Forbidden: Admin access required' });
+        }
+
+        // Validate input
+        if (!name || !calories || !protein || !fat || !carbs) {
+            return res.status(400).json({ success: false, message: 'Data tidak lengkap' });
+        }
+
+        const query = 'INSERT INTO foods (name, calories, protein, fat, carbs, serving_size, image_url) VALUES (?, ?, ?, ?, ?, ?, ?)';
+        db.query(query, [name, calories, protein, fat, carbs, serving_size || '100g', image_url || null], (err, result) => {
+            if (err) {
+                return res.status(500).json({ success: false, message: 'Database error' });
+            }
+            res.json({ success: true, message: 'Makanan berhasil ditambahkan', id: result.insertId });
+        });
+    });
+});
+
+// Update Food (Admin Only)
+app.put('/admin/foods/:id', (req, res) => {
+    const { id } = req.params;
+    const { userId, name, calories, protein, fat, carbs, serving_size, image_url } = req.body;
+
+    // Check admin role
+    const roleQuery = 'SELECT role FROM users WHERE id = ?';
+    db.query(roleQuery, [userId], (err, results) => {
+        if (err) {
+            return res.status(500).json({ success: false, message: 'Database error' });
+        }
+
+        if (results.length === 0 || results[0].role !== 'admin') {
+            return res.status(403).json({ success: false, message: 'Forbidden: Admin access required' });
+        }
+
+        let query = 'UPDATE foods SET ';
+        const params = [];
+        const updates = [];
+
+        if (name) {
+            updates.push('name = ?');
+            params.push(name);
+        }
+        if (calories !== undefined) {
+            updates.push('calories = ?');
+            params.push(calories);
+        }
+        if (protein !== undefined) {
+            updates.push('protein = ?');
+            params.push(protein);
+        }
+        if (fat !== undefined) {
+            updates.push('fat = ?');
+            params.push(fat);
+        }
+        if (carbs !== undefined) {
+            updates.push('carbs = ?');
+            params.push(carbs);
+        }
+        if (serving_size) {
+            updates.push('serving_size = ?');
+            params.push(serving_size);
+        }
+        if (image_url !== undefined) {
+            updates.push('image_url = ?');
+            params.push(image_url || null);
+        }
+
+        if (updates.length === 0) {
+            return res.status(400).json({ success: false, message: 'Tidak ada data yang diupdate' });
+        }
+
+        query += updates.join(', ') + ' WHERE id = ?';
+        params.push(id);
+
+        db.query(query, params, (err, result) => {
+            if (err) {
+                return res.status(500).json({ success: false, message: 'Database error' });
+            }
+
+            if (result.affectedRows === 0) {
+                return res.status(404).json({ success: false, message: 'Makanan tidak ditemukan' });
+            }
+
+            res.json({ success: true, message: 'Makanan berhasil diupdate' });
+        });
+    });
+});
+
+// Delete Food (Admin Only)
+app.delete('/admin/foods/:id', (req, res) => {
+    const { id } = req.params;
+    const { userId } = req.body;
+
+    // Check admin role
+    const roleQuery = 'SELECT role FROM users WHERE id = ?';
+    db.query(roleQuery, [userId], (err, results) => {
+        if (err) {
+            return res.status(500).json({ success: false, message: 'Database error' });
+        }
+
+        if (results.length === 0 || results[0].role !== 'admin') {
+            return res.status(403).json({ success: false, message: 'Forbidden: Admin access required' });
+        }
+
+        const query = 'DELETE FROM foods WHERE id = ?';
+        db.query(query, [id], (err, result) => {
+            if (err) {
+                return res.status(500).json({ success: false, message: 'Database error' });
+            }
+
+            if (result.affectedRows === 0) {
+                return res.status(404).json({ success: false, message: 'Makanan tidak ditemukan' });
+            }
+
+            res.json({ success: true, message: 'Makanan berhasil dihapus' });
+        });
+    });
+});
+
 // ===== DAILY TRACKER ROUTES (CRUD) =====
 
 // Get All Tracker Entries for a User
@@ -138,7 +297,7 @@ app.get('/tracker/:userId', (req, res) => {
     const { date } = req.query;
 
     let query = `
-        SELECT dt.*, f.name, f.calories, f.protein, f.fat, f.carbs, f.serving_size
+        SELECT dt.*, f.name, f.calories, f.protein, f.fat, f.carbs, f.serving_size, f.image_url
         FROM daily_tracker dt
         JOIN foods f ON dt.food_id = f.id
         WHERE dt.user_id = ?
@@ -265,77 +424,131 @@ app.get('/news/:id', (req, res) => {
     });
 });
 
-// Create News
-app.post('/news', (req, res) => {
-    const { title, content } = req.body;
+// ===== ADMIN ROUTES: MANAGE NEWS =====
 
-    if (!title || !content) {
-        return res.status(400).json({ success: false, message: 'Judul dan konten harus diisi' });
-    }
+// Create News (Admin Only)
+app.post('/admin/news', (req, res) => {
+    const { userId, title, content, image_url } = req.body;
 
-    const query = 'INSERT INTO news (title, content) VALUES (?, ?)';
-    db.query(query, [title, content], (err, result) => {
+    // Check admin role
+    const roleQuery = 'SELECT role FROM users WHERE id = ?';
+    db.query(roleQuery, [userId], (err, results) => {
         if (err) {
             return res.status(500).json({ success: false, message: 'Database error' });
         }
-        res.json({ success: true, message: 'Berita berhasil ditambahkan', id: result.insertId });
+
+        if (results.length === 0 || results[0].role !== 'admin') {
+            return res.status(403).json({ success: false, message: 'Forbidden: Admin access required' });
+        }
+
+        if (!title || !content) {
+            return res.status(400).json({ success: false, message: 'Judul dan konten harus diisi' });
+        }
+
+        const query = 'INSERT INTO news (title, content, image_url) VALUES (?, ?, ?)';
+        db.query(query, [title, content, image_url || null], (err, result) => {
+            if (err) {
+                return res.status(500).json({ success: false, message: 'Database error' });
+            }
+            res.json({ success: true, message: 'Berita berhasil ditambahkan', id: result.insertId });
+        });
     });
 });
 
-// Update News
-app.put('/news/:id', (req, res) => {
+// Update News (Admin Only)
+app.put('/admin/news/:id', (req, res) => {
     const { id } = req.params;
-    const { title, content } = req.body;
+    const { userId, title, content, image_url } = req.body;
 
-    if (!title && !content) {
-        return res.status(400).json({ success: false, message: 'Tidak ada data yang diupdate' });
-    }
-
-    let query = 'UPDATE news SET ';
-    const params = [];
-
-    if (title) {
-        query += 'title = ?';
-        params.push(title);
-    }
-
-    if (content) {
-        if (params.length > 0) query += ', ';
-        query += 'content = ?';
-        params.push(content);
-    }
-
-    query += ' WHERE id = ?';
-    params.push(id);
-
-    db.query(query, params, (err, result) => {
+    // Check admin role
+    const roleQuery = 'SELECT role FROM users WHERE id = ?';
+    db.query(roleQuery, [userId], (err, results) => {
         if (err) {
             return res.status(500).json({ success: false, message: 'Database error' });
         }
 
-        if (result.affectedRows === 0) {
-            return res.status(404).json({ success: false, message: 'Berita tidak ditemukan' });
+        if (results.length === 0 || results[0].role !== 'admin') {
+            return res.status(403).json({ success: false, message: 'Forbidden: Admin access required' });
         }
 
-        res.json({ success: true, message: 'Berita berhasil diupdate' });
+        if (!title && !content && image_url === undefined) {
+            return res.status(400).json({ success: false, message: 'Tidak ada data yang diupdate' });
+        }
+
+        let query = 'UPDATE news SET ';
+        const params = [];
+        const updates = [];
+
+        if (title) {
+            updates.push('title = ?');
+            params.push(title);
+        }
+
+        if (content) {
+            updates.push('content = ?');
+            params.push(content);
+        }
+
+        if (image_url !== undefined) {
+            updates.push('image_url = ?');
+            params.push(image_url || null);
+        }
+
+        query += updates.join(', ') + ' WHERE id = ?';
+        params.push(id);
+
+        db.query(query, params, (err, result) => {
+            if (err) {
+                return res.status(500).json({ success: false, message: 'Database error' });
+            }
+
+            if (result.affectedRows === 0) {
+                return res.status(404).json({ success: false, message: 'Berita tidak ditemukan' });
+            }
+
+            res.json({ success: true, message: 'Berita berhasil diupdate' });
+        });
     });
 });
 
-// Delete News
-app.delete('/news/:id', (req, res) => {
+// Delete News (Admin Only)
+app.delete('/admin/news/:id', (req, res) => {
     const { id } = req.params;
+    const { userId } = req.body;
 
-    const query = 'DELETE FROM news WHERE id = ?';
-    db.query(query, [id], (err, result) => {
+    // Check admin role
+    const roleQuery = 'SELECT role FROM users WHERE id = ?';
+    db.query(roleQuery, [userId], (err, results) => {
         if (err) {
             return res.status(500).json({ success: false, message: 'Database error' });
         }
 
-        if (result.affectedRows === 0) {
-            return res.status(404).json({ success: false, message: 'Berita tidak ditemukan' });
+        if (results.length === 0 || results[0].role !== 'admin') {
+            return res.status(403).json({ success: false, message: 'Forbidden: Admin access required' });
         }
 
-        res.json({ success: true, message: 'Berita berhasil dihapus' });
+        const query = 'DELETE FROM news WHERE id = ?';
+        db.query(query, [id], (err, result) => {
+            if (err) {
+                return res.status(500).json({ success: false, message: 'Database error' });
+            }
+
+            if (result.affectedRows === 0) {
+                return res.status(404).json({ success: false, message: 'Berita tidak ditemukan' });
+            }
+
+            res.json({ success: true, message: 'Berita berhasil dihapus' });
+        });
+    });
+});
+
+app.get('/users', (req, res) => {
+    const query = "SELECT * FROM users"; // Sesuaikan nama tabel 'users' dengan di phpMyAdmin Anda
+    db.query(query, (err, results) => {
+        if (err) {
+            return res.json({ success: false, message: err.message });
+        }
+        res.json({ success: true, data: results });
     });
 });
 
@@ -345,7 +558,6 @@ app.delete('/news/:id', (req, res) => {
 app.get('/report/:userId', (req, res) => {
     const { userId } = req.params;
     const { period, startDate, endDate } = req.query;
-
 
     let dateCondition = '';
     const params = [userId];
@@ -399,209 +611,6 @@ app.get('/report/:userId', (req, res) => {
         });
     });
 });
-
-    const PDFDocument = require('pdfkit');
-    const fs = require('fs');
-    const { ChartJSNodeCanvas } = require('chartjs-node-canvas');
-
-
-// ===== EXPORT REPORT TO PDF =====
-app.get('/report/export/:userId', (req, res) => {
-    const { userId } = req.params;
-    const { period, startDate } = req.query;
-
-    let dateCondition = '';
-    const params = [userId];
-
-    if (period === 'daily') {
-        dateCondition = 'AND dt.date = ?';
-        params.push(startDate);
-    } else if (period === 'weekly') {
-        dateCondition = 'AND dt.date >= DATE_SUB(?, INTERVAL 7 DAY)';
-        params.push(startDate);
-    } else if (period === 'monthly') {
-        dateCondition = 'AND YEAR(dt.date) = YEAR(?) AND MONTH(dt.date) = MONTH(?)';
-        params.push(startDate, startDate);
-    }
-
-    const queryDetail = `
-        SELECT dt.date, (f.calories * dt.quantity) AS calories
-        FROM daily_tracker dt
-        JOIN foods f ON dt.food_id = f.id
-        WHERE dt.user_id = ? ${dateCondition}
-        ORDER BY dt.date ASC
-    `;
-
-    db.query(queryDetail, params, async (err, rows) => {
-        if (err) return res.status(500).json({ success: false });
-
-        const labels = rows.map(r => r.date);
-        const calories = rows.map(r => r.calories);
-
-        const width = 800; // ukuran chart
-        const height = 400;
-        const chartJSNodeCanvas = new ChartJSNodeCanvas({ width, height });
-
-        const configuration = {
-            type: "line",
-            data: {
-                labels,
-                datasets: [{
-                    label: "Kalori",
-                    data: calories,
-                    borderWidth: 2,
-                    borderColor: "rgba(75,192,192,1)",
-                    fill: false,
-                }],
-            },
-            options: {
-                scales: {
-                    y: { beginAtZero: true }
-                }
-            }
-        };
-
-        const graphImage = await chartJSNodeCanvas.renderToBuffer(configuration);
-
-        // ===== BUILD PDF =====
-        const doc = new PDFDocument({ margin: 40 });
-        const filename = "nutriscan_report.pdf";
-
-        res.setHeader("Content-Type", "application/pdf");
-        res.setHeader("Content-Disposition", `attachment; filename=${filename}`);
-
-        doc.pipe(res);
-
-        doc.rect(0, 0, doc.page.width, 60).fill("#4CAF50");
-        doc.fillColor("white").fontSize(24).text("NutriScan - Laporan Nutrisi", 40, 15);
-
-        doc.moveDown(2);
-
-        // Chart Image
-        doc.image(graphImage, { fit: [500, 300], align: "center" });
-        doc.moveDown();
-
-        // Tabel Data
-        doc.fillColor("black").fontSize(16).text("Detail Nutrisi", { underline: true });
-        doc.moveDown(1);
-
-        rows.forEach(r => {
-            doc.fontSize(12).text(`${r.date} — ${r.calories} kcal`);
-        });
-
-        doc.end();
-    });
-});
-
-
-const ExcelJS = require('exceljs');
-
-// ===== EXPORT EXCEL REPORT =====
-app.get('/report/excel/:userId', (req, res) => {
-    const { userId } = req.params;
-    const { period, startDate } = req.query;
-
-    let dateCondition = '';
-    const params = [userId];
-
-    if (period === 'daily') {
-        dateCondition = 'AND dt.date = ?';
-        params.push(startDate);
-    } else if (period === 'weekly') {
-        dateCondition = 'AND dt.date >= DATE_SUB(?, INTERVAL 7 DAY)';
-        params.push(startDate);
-    } else if (period === 'monthly') {
-        dateCondition = 'AND YEAR(dt.date) = YEAR(?) AND MONTH(dt.date) = MONTH(?)';
-        params.push(startDate, startDate);
-    }
-
-    const query = `
-        SELECT dt.date, f.name AS food_name, dt.quantity,
-               (f.calories * dt.quantity) AS calories,
-               (f.protein * dt.quantity) AS protein,
-               (f.fat * dt.quantity) AS fat,
-               (f.carbs * dt.quantity) AS carbs
-        FROM daily_tracker dt
-        JOIN foods f ON dt.food_id = f.id
-        WHERE dt.user_id = ? ${dateCondition}
-        ORDER BY dt.date ASC
-    `;
-
-    db.query(query, params, async (err, rows) => {
-        if (err) return res.status(500).json({ success: false });
-
-        const workbook = new ExcelJS.Workbook();
-        const worksheet = workbook.addWorksheet("Report Nutrisi");
-
-        worksheet.columns = [
-            { header: "Tanggal", key: "date", width: 15 },
-            { header: "Makanan", key: "food_name", width: 25 },
-            { header: "Qty", key: "quantity", width: 10 },
-            { header: "Kalori", key: "calories", width: 15 },
-            { header: "Protein (g)", key: "protein", width: 15 },
-            { header: "Lemak (g)", key: "fat", width: 15 },
-            { header: "Karbohidrat (g)", key: "carbs", width: 18 },
-        ];
-
-        rows.forEach(r => worksheet.addRow(r));
-
-        res.setHeader(
-            "Content-Disposition",
-            "attachment; filename=nutriscan_report.xlsx"
-        );
-
-        await workbook.xlsx.write(res);
-        res.end();
-    });
-});
-
-const { format } = require('@fast-csv/format');
-
-// ===== EXPORT CSV =====
-app.get('/report/csv/:userId', (req, res) => {
-    const { userId } = req.params;
-    const { period, startDate } = req.query;
-
-    let dateCondition = '';
-    const params = [userId];
-
-    if (period === 'daily') {
-        dateCondition = 'AND dt.date = ?';
-        params.push(startDate);
-    } else if (period === 'weekly') {
-        dateCondition = 'AND dt.date >= DATE_SUB(?, INTERVAL 7 DAY)';
-        params.push(startDate);
-    } else if (period === 'monthly') {
-        dateCondition = 'AND YEAR(dt.date) = YEAR(?) AND MONTH(dt.date) = MONTH(?)';
-        params.push(startDate, startDate);
-    }
-
-    const query = `
-        SELECT dt.date, f.name AS food_name, dt.quantity,
-               (f.calories * dt.quantity) AS calories,
-               (f.protein * dt.quantity) AS protein,
-               (f.fat * dt.quantity) AS fat,
-               (f.carbs * dt.quantity) AS carbs
-        FROM daily_tracker dt
-        JOIN foods f ON dt.food_id = f.id
-        WHERE dt.user_id = ? ${dateCondition}
-        ORDER BY dt.date ASC
-    `;
-
-    db.query(query, params, (err, rows) => {
-        if (err) return res.status(500).json({ success: false });
-
-        res.setHeader("Content-Disposition", "attachment; filename=nutriscan_report.csv");
-
-        const csvStream = format({ headers: true });
-        csvStream.pipe(res);
-
-        rows.forEach(row => csvStream.write(row));
-        csvStream.end();
-    });
-});
-
-
 
 // ===== SERVER START =====
 app.listen(PORT, () => {

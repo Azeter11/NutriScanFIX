@@ -4,6 +4,9 @@ const API_URL = 'http://localhost:3000';
 // Current User
 let currentUser = null;
 
+// Store current report data for export
+let currentReportData = null;
+
 // Initialize
 document.addEventListener('DOMContentLoaded', () => {
     // Check if user is logged in
@@ -124,24 +127,31 @@ function displayFoods(foods) {
     
     resultsDiv.innerHTML = foods.map(food => `
         <div class="food-card">
-            <h3>${food.name}</h3>
-            <p style="color: #999; font-size: 0.9em; margin-bottom: 15px;">${food.serving_size}</p>
-            <div class="nutrition-info">
-                <div class="nutrition-item">
-                    <span>Kalori</span>
-                    <span>${food.calories} kcal</span>
-                </div>
-                <div class="nutrition-item">
-                    <span>Protein</span>
-                    <span>${food.protein} g</span>
-                </div>
-                <div class="nutrition-item">
-                    <span>Lemak</span>
-                    <span>${food.fat} g</span>
-                </div>
-                <div class="nutrition-item">
-                    <span>Karbohidrat</span>
-                    <span>${food.carbs} g</span>
+            <div class="food-image">
+                <img src="${food.image_url || 'https://via.placeholder.com/400x300?text=No+Image'}" 
+                     alt="${food.name}" 
+                     onerror="this.src='https://via.placeholder.com/400x300?text=No+Image'">
+            </div>
+            <div class="food-content">
+                <h3>${food.name}</h3>
+                <p class="serving-size">${food.serving_size}</p>
+                <div class="nutrition-info">
+                    <div class="nutrition-item">
+                        <span>Kalori</span>
+                        <span>${food.calories}</span>
+                    </div>
+                    <div class="nutrition-item">
+                        <span>Protein</span>
+                        <span>${food.protein}g</span>
+                    </div>
+                    <div class="nutrition-item">
+                        <span>Lemak</span>
+                        <span>${food.fat}g</span>
+                    </div>
+                    <div class="nutrition-item">
+                        <span>Karbo</span>
+                        <span>${food.carbs}g</span>
+                    </div>
                 </div>
             </div>
         </div>
@@ -272,12 +282,17 @@ async function loadTrackerData() {
                 </div>
             `;
 
-            // Display entries
+            // Display entries with images
             if (entries.length === 0) {
                 trackerList.innerHTML = '<p style="color: #999;">Belum ada makanan yang dicatat hari ini</p>';
             } else {
                 trackerList.innerHTML = entries.map(entry => `
                     <div class="tracker-item">
+                        ${entry.image_url ? `
+                            <div class="tracker-image">
+                                <img src="${entry.image_url}" alt="${entry.name}" onerror="this.style.display='none'">
+                            </div>
+                        ` : ''}
                         <div class="tracker-info">
                             <h4>${entry.name}</h4>
                             <p>Porsi: ${entry.quantity} x ${entry.serving_size} | 
@@ -318,29 +333,7 @@ async function deleteTrackerEntry(id) {
 
 // ===== NEWS SECTION =====
 function initNewsSection() {
-    const addNewsBtn = document.getElementById('addNewsBtn');
-    const modal = document.getElementById('newsModal');
-    const closeBtn = modal.querySelector('.close');
-    const newsForm = document.getElementById('newsForm');
-
-    addNewsBtn.addEventListener('click', () => {
-        document.getElementById('newsModalTitle').textContent = 'Tambah Berita';
-        document.getElementById('newsId').value = '';
-        newsForm.reset();
-        modal.classList.add('active');
-    });
-
-    closeBtn.addEventListener('click', () => {
-        modal.classList.remove('active');
-    });
-
-    window.addEventListener('click', (e) => {
-        if (e.target === modal) {
-            modal.classList.remove('active');
-        }
-    });
-
-    newsForm.addEventListener('submit', saveNews);
+    loadNews();
 }
 
 async function loadNews() {
@@ -355,17 +348,20 @@ async function loadNews() {
                 newsList.innerHTML = '<p style="color: #999;">Belum ada berita</p>';
             } else {
                 newsList.innerHTML = data.data.map(news => `
-                    <div class="news-item">
-                        <h3>${news.title}</h3>
-                        <p class="news-meta">${new Date(news.created_at).toLocaleDateString('id-ID', {
-                            day: 'numeric',
-                            month: 'long',
-                            year: 'numeric'
-                        })}</p>
-                        <p>${news.content}</p>
-                        <div class="news-actions">
-                            <button class="btn btn-warning btn-small" onclick="editNews(${news.id})">Edit</button>
-                            <button class="btn btn-danger btn-small" onclick="deleteNews(${news.id})">Hapus</button>
+                    <div class="news-item-user">
+                        ${news.image_url ? `
+                            <div class="news-image">
+                                <img src="${news.image_url}" alt="${news.title}" onerror="this.style.display='none'">
+                            </div>
+                        ` : ''}
+                        <div class="news-content">
+                            <h3>${news.title}</h3>
+                            <p class="news-meta">${new Date(news.created_at).toLocaleDateString('id-ID', {
+                                day: 'numeric',
+                                month: 'long',
+                                year: 'numeric'
+                            })}</p>
+                            <p class="news-text">${news.content}</p>
                         </div>
                     </div>
                 `).join('');
@@ -376,79 +372,24 @@ async function loadNews() {
     }
 }
 
-async function saveNews(e) {
-    e.preventDefault();
-
-    const newsId = document.getElementById('newsId').value;
-    const title = document.getElementById('newsTitle').value;
-    const content = document.getElementById('newsContent').value;
-
-    const method = newsId ? 'PUT' : 'POST';
-    const url = newsId ? `${API_URL}/news/${newsId}` : `${API_URL}/news`;
-
-    try {
-        const response = await fetch(url, {
-            method,
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ title, content })
-        });
-
-        const data = await response.json();
-
-        if (data.success) {
-            document.getElementById('newsModal').classList.remove('active');
-            loadNews();
-        }
-    } catch (error) {
-        console.error('Error:', error);
-    }
-}
-
-async function editNews(id) {
-    try {
-        const response = await fetch(`${API_URL}/news/${id}`);
-        const data = await response.json();
-
-        if (data.success) {
-            document.getElementById('newsModalTitle').textContent = 'Edit Berita';
-            document.getElementById('newsId').value = data.data.id;
-            document.getElementById('newsTitle').value = data.data.title;
-            document.getElementById('newsContent').value = data.data.content;
-            document.getElementById('newsModal').classList.add('active');
-        }
-    } catch (error) {
-        console.error('Error:', error);
-    }
-}
-
-async function deleteNews(id) {
-    if (!confirm('Hapus berita ini?')) return;
-
-    try {
-        const response = await fetch(`${API_URL}/news/${id}`, {
-            method: 'DELETE'
-        });
-
-        const data = await response.json();
-
-        if (data.success) {
-            loadNews();
-        }
-    } catch (error) {
-        console.error('Error:', error);
-    }
-}
-
 // ===== REPORT SECTION =====
 function initReportSection() {
     const generateReportBtn = document.getElementById('generateReportBtn');
+    const exportPdfBtn = document.getElementById('exportPdfBtn');
+    const exportExcelBtn = document.getElementById('exportExcelBtn');
+    const exportCsvBtn = document.getElementById('exportCsvBtn');
+
     generateReportBtn.addEventListener('click', generateReport);
+    exportPdfBtn.addEventListener('click', exportToPDF);
+    exportExcelBtn.addEventListener('click', exportToExcel);
+    exportCsvBtn.addEventListener('click', exportToCSV);
 }
 
 async function generateReport() {
     const period = document.getElementById('reportPeriod').value;
     const date = document.getElementById('reportDate').value;
     const resultsDiv = document.getElementById('reportResults');
+    const exportButtons = document.getElementById('exportButtons');
 
     try {
         const response = await fetch(`${API_URL}/report/${currentUser.id}?period=${period}&startDate=${date}`);
@@ -460,6 +401,13 @@ async function generateReport() {
                 'daily': 'Harian',
                 'weekly': 'Mingguan (7 Hari Terakhir)',
                 'monthly': 'Bulanan'
+            };
+
+            // Store report data for export
+            currentReportData = {
+                period: periodText[period],
+                date: date,
+                data: report
             };
 
             resultsDiv.innerHTML = `
@@ -494,63 +442,149 @@ async function generateReport() {
                     </div>
                 </div>
             `;
+
+            // Show export buttons
+            exportButtons.style.display = 'flex';
         }
     } catch (error) {
         console.error('Error:', error);
         resultsDiv.innerHTML = '<p style="color: #ef4444;">Terjadi kesalahan saat generate report</p>';
+        exportButtons.style.display = 'none';
     }
 }
 
-// ===== DOWNLOAD PDF =====
-function initReportDownload() {
-    const downloadBtn = document.getElementById('downloadPdfBtn');
-    downloadBtn.addEventListener('click', downloadReportPDF);
-}
+// ===== EXPORT FUNCTIONS =====
 
-async function downloadReportPDF() {
-    const period = document.getElementById('reportPeriod').value;
-    const date = document.getElementById('reportDate').value;
+function exportToPDF() {
+    if (!currentReportData) return;
 
-    const url = `${API_URL}/report/export/${currentUser.id}?period=${period}&startDate=${date}`;
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF();
 
-    const response = await fetch(url);
+    // Title
+    doc.setFontSize(20);
+    doc.setTextColor(102, 126, 234);
+    doc.text('NutriScan - Laporan Nutrisi', 105, 20, { align: 'center' });
 
-    if (!response.ok) {
-        alert("Gagal mengunduh report");
-        return;
+    // Subtitle
+    doc.setFontSize(12);
+    doc.setTextColor(100, 100, 100);
+    doc.text(`Periode: ${currentReportData.period}`, 105, 30, { align: 'center' });
+    doc.text(`Tanggal: ${new Date(currentReportData.date).toLocaleDateString('id-ID')}`, 105, 37, { align: 'center' });
+    doc.text(`User: ${currentUser.username}`, 105, 44, { align: 'center' });
+
+    // Table data
+    const tableData = [
+        ['Total Kalori', `${parseFloat(currentReportData.data.total_calories).toFixed(0)} kcal`],
+        ['Total Protein', `${parseFloat(currentReportData.data.total_protein).toFixed(1)} g`],
+        ['Total Lemak', `${parseFloat(currentReportData.data.total_fat).toFixed(1)} g`],
+        ['Total Karbohidrat', `${parseFloat(currentReportData.data.total_carbs).toFixed(1)} g`],
+        ['Hari Tercatat', currentReportData.data.days_tracked],
+        ['Rata-rata Kalori/Hari', `${parseFloat(currentReportData.data.avg_calories_per_day).toFixed(0)} kcal`]
+    ];
+
+    doc.autoTable({
+        startY: 55,
+        head: [['Metrik', 'Nilai']],
+        body: tableData,
+        theme: 'grid',
+        headStyles: {
+            fillColor: [102, 126, 234],
+            textColor: 255,
+            fontStyle: 'bold'
+        },
+        styles: {
+            fontSize: 11,
+            cellPadding: 5
+        }
+    });
+
+    // Footer
+    const pageCount = doc.internal.getNumberOfPages();
+    doc.setFontSize(9);
+    doc.setTextColor(150);
+    for (let i = 1; i <= pageCount; i++) {
+        doc.setPage(i);
+        doc.text(`Generated on ${new Date().toLocaleDateString('id-ID')} - Page ${i} of ${pageCount}`, 105, 285, { align: 'center' });
     }
 
-    // Convert to Blob
-    const blob = await response.blob();
-    const pdfUrl = window.URL.createObjectURL(blob);
-
-    // Create temp download
-    const a = document.createElement("a");
-    a.href = pdfUrl;
-    a.download = `NutriScan_Report_${period}.pdf`;
-    a.click();
-    a.remove();
+    // Save
+    const filename = `NutriScan_Report_${currentReportData.period}_${currentReportData.date}.pdf`;
+    doc.save(filename);
 }
 
-// initialize
-document.addEventListener("DOMContentLoaded", () => {
-    initReportSection();
-    initReportDownload();
-});
+function exportToExcel() {
+    if (!currentReportData) return;
 
-// ===== DOWNLOAD EXCEL =====
-document.getElementById("downloadExcelBtn").addEventListener("click", () => {
-    const period = reportPeriod.value;
-    const date = reportDate.value;
+    const wb = XLSX.utils.book_new();
 
-    window.location.href = `${API_URL}/report/excel/${currentUser.id}?period=${period}&startDate=${date}`;
-});
+    // Create worksheet data
+    const wsData = [
+        ['NutriScan - Laporan Nutrisi'],
+        [],
+        ['Periode', currentReportData.period],
+        ['Tanggal', new Date(currentReportData.date).toLocaleDateString('id-ID')],
+        ['User', currentUser.username],
+        [],
+        ['Metrik', 'Nilai'],
+        ['Total Kalori', `${parseFloat(currentReportData.data.total_calories).toFixed(0)} kcal`],
+        ['Total Protein', `${parseFloat(currentReportData.data.total_protein).toFixed(1)} g`],
+        ['Total Lemak', `${parseFloat(currentReportData.data.total_fat).toFixed(1)} g`],
+        ['Total Karbohidrat', `${parseFloat(currentReportData.data.total_carbs).toFixed(1)} g`],
+        ['Hari Tercatat', currentReportData.data.days_tracked],
+        ['Rata-rata Kalori/Hari', `${parseFloat(currentReportData.data.avg_calories_per_day).toFixed(0)} kcal`],
+        [],
+        [`Generated on ${new Date().toLocaleDateString('id-ID')}`]
+    ];
 
-// ===== DOWNLOAD CSV =====
-document.getElementById("downloadCsvBtn").addEventListener("click", () => {
-    const period = reportPeriod.value;
-    const date = reportDate.value;
+    const ws = XLSX.utils.aoa_to_sheet(wsData);
 
-    window.location.href = `${API_URL}/report/csv/${currentUser.id}?period=${period}&startDate=${date}`;
-});
+    // Set column widths
+    ws['!cols'] = [
+        { wch: 25 },
+        { wch: 20 }
+    ];
 
+    // Add worksheet to workbook
+    XLSX.utils.book_append_sheet(wb, ws, 'Report Nutrisi');
+
+    // Save file
+    const filename = `NutriScan_Report_${currentReportData.period}_${currentReportData.date}.xlsx`;
+    XLSX.writeFile(wb, filename);
+}
+
+function exportToCSV() {
+    if (!currentReportData) return;
+
+    // Create CSV content
+    const csvContent = [
+        ['NutriScan - Laporan Nutrisi'],
+        [],
+        ['Periode', currentReportData.period],
+        ['Tanggal', new Date(currentReportData.date).toLocaleDateString('id-ID')],
+        ['User', currentUser.username],
+        [],
+        ['Metrik', 'Nilai'],
+        ['Total Kalori', `${parseFloat(currentReportData.data.total_calories).toFixed(0)} kcal`],
+        ['Total Protein', `${parseFloat(currentReportData.data.total_protein).toFixed(1)} g`],
+        ['Total Lemak', `${parseFloat(currentReportData.data.total_fat).toFixed(1)} g`],
+        ['Total Karbohidrat', `${parseFloat(currentReportData.data.total_carbs).toFixed(1)} g`],
+        ['Hari Tercatat', currentReportData.data.days_tracked],
+        ['Rata-rata Kalori/Hari', `${parseFloat(currentReportData.data.avg_calories_per_day).toFixed(0)} kcal`],
+        [],
+        [`Generated on ${new Date().toLocaleDateString('id-ID')}`]
+    ].map(row => row.join(',')).join('\n');
+
+    // Create blob and download
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    
+    link.setAttribute('href', url);
+    link.setAttribute('download', `NutriScan_Report_${currentReportData.period}_${currentReportData.date}.csv`);
+    link.style.visibility = 'hidden';
+    
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+}
